@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Calculator</title>
+  <style>
+    :root{
+      --bg: #f3f6fb;
+      --panel: #ffffff;
+      --accent: #0f6eff;
+      --key: #eef3ff;
+      --op: #ffd166;
+      --danger: #ff6b6b;
+      --text: #0b1320;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background:linear-gradient(180deg,#e6f0ff 0%, #f3f6fb 100%);
+      color:var(--text);
+      padding:20px;
+    }
+
+    .calc {
+      width: 360px;
+      max-width: 100%;
+      background:var(--panel);
+      border-radius:14px;
+      box-shadow: 0 10px 30px rgba(12,20,40,0.12);
+      overflow: hidden;
+    }
+
+    .display {
+      background: linear-gradient(180deg, rgba(15,110,255,0.06), rgba(15,110,255,0.02));
+      padding: 18px;
+      text-align: right;
+    }
+    .expression {
+      font-size: 0.95rem;
+      color: rgba(11,19,32,0.6);
+      min-height:18px;
+      word-break: break-all;
+    }
+    .result {
+      font-size: 2rem;
+      font-weight: 700;
+      margin-top:6px;
+    }
+
+    .keys {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      padding: 18px;
+      background: transparent;
+    }
+
+    button.key {
+      padding: 16px 12px;
+      font-size: 1.05rem;
+      border: none;
+      border-radius: 10px;
+      background: var(--key);
+      cursor: pointer;
+      font-weight: 600;
+      box-shadow: 0 4px 8px rgba(12,20,40,0.06);
+      transition: transform .07s ease, box-shadow .07s ease;
+    }
+    button.key:active { transform: translateY(1px); box-shadow: 0 2px 6px rgba(12,20,40,0.08); }
+
+    button.op { background: var(--op); color:#111; }
+    button.equal { background: var(--accent); color: white; grid-column: span 2; }
+    button.clear { background: var(--danger); color: white; }
+    button.wide { grid-column: span 2; }
+
+    /* small screens */
+    @media (max-width:420px){
+      .result { font-size:1.6rem; }
+      button.key { padding:12px 8px; font-size:1rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="calc" role="application" aria-label="Calculator">
+    <div class="display" aria-live="polite">
+      <div class="expression" id="expression" aria-hidden="true">&nbsp;</div>
+      <div class="result" id="result">0</div>
+    </div>
+
+    <div class="keys">
+      <button class="key clear" data-action="clear" aria-label="Clear">C</button>
+      <button class="key" data-action="back" aria-label="Backspace">←</button>
+      <button class="key" data-value="%" aria-label="Percent">%</button>
+      <button class="key op" data-value="/" aria-label="Divide">÷</button>
+
+      <button class="key" data-value="7">7</button>
+      <button class="key" data-value="8">8</button>
+      <button class="key" data-value="9">9</button>
+      <button class="key op" data-value="*" aria-label="Multiply">×</button>
+
+      <button class="key" data-value="4">4</button>
+      <button class="key" data-value="5">5</button>
+      <button class="key" data-value="6">6</button>
+      <button class="key op" data-value="-" aria-label="Subtract">−</button>
+
+      <button class="key" data-value="1">1</button>
+      <button class="key" data-value="2">2</button>
+      <button class="key" data-value="3">3</button>
+      <button class="key op" data-value="+" aria-label="Add">+</button>
+
+      <button class="key wide" data-value="0">0</button>
+      <button class="key" data-value=".">.</button>
+      <button class="key equal" data-action="equals" aria-label="Equals">=</button>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const exprEl = document.getElementById('expression');
+      const resEl = document.getElementById('result');
+      const keys = Array.from(document.querySelectorAll('button.key'));
+
+      let expression = '';   // raw expression used for evaluation
+      let displayExpr = '';  // user-friendly expression (with ÷, ×, −)
+      let lastWasEquals = false;
+
+      function updateDisplay(){
+        exprEl.textContent = displayExpr || '\u00A0'; // non-breaking space when empty
+        resEl.textContent = expression ? safeEvalPreview(expression) : '0';
+      }
+
+      // Preview: try to show a current evaluated value (not executed on incomplete expressions)
+      function safeEvalPreview(expr){
+        try {
+          // convert unicode operators to JS
+          const jsExpr = expr.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/%/g,'/100');
+          // avoid eval of trailing operators
+          if(/[\+\-\*\/\.]$/.test(jsExpr)) {
+            // remove trailing operator(s)
+            const cleaned = jsExpr.replace(/[\+\-\*\/\.]+$/,'');
+            return cleaned ? formatNumber(eval(cleaned)) : '0';
+          }
+          const val = jsExpr ? eval(jsExpr) : 0;
+          return formatNumber(val);
+        } catch(e){
+          return '0';
+        }
+      }
+
+      function formatNumber(n){
+        if (typeof n !== 'number' || !isFinite(n)) return 'Error';
+        // display integers without decimal, limit long decimals
+        return (Math.round((n + Number.EPSILON) * 100000000)/100000000).toString();
+      }
+
+      function pushValue(v){
+        if (lastWasEquals) {
+          // if user starts typing a number after equals, reset
+          if (/\d|\./.test(v)) {
+            expression = '';
+            displayExpr = '';
+          }
+          lastWasEquals = false;
+        }
+        // prevent multiple decimals in a number
+        if (v === '.') {
+          // find last token after operator
+          const parts = expression.split(/[\+\-\*\/]/);
+          const last = parts[parts.length -1] || '';
+          if (last.includes('.')) return;
+        }
+
+        // if percent key, append % (handled in eval by replacing % with /100)
+        if (v === '%') {
+          // allow percent only after a number
+          if (!/\d$/.test(expression)) return;
+          expression += '%';
+          displayExpr += '%';
+          updateDisplay();
+          return;
+        }
+
+        expression += v;
+        displayExpr += v;
+        updateDisplay();
+      }
+
+      function pushOperator(op){
+        // map operator symbols to display versions for user friendliness
+        const displayMap = {'/':'÷','*':'×','-':'−','+':'+'};
+        // avoid starting with operator except minus
+        if (!expression && op !== '-') return;
+        // replace trailing operator
+        if (/[\+\-\*\/]$/.test(expression)) {
+          expression = expression.replace(/[\+\-\*\/]+$/,'') + op;
+          displayExpr = displayExpr.replace(/[\+\-\×\÷\−]+$/,'') + displayMap[op];
+        } else {
+          expression += op;
+          displayExpr += displayMap[op];
+        }
+        lastWasEquals = false;
+        updateDisplay();
+      }
+
+      function clearAll(){
+        expression = '';
+        displayExpr = '';
+        lastWasEquals = false;
+        updateDisplay();
+      }
+
+      function backspace(){
+        if (!expression) return;
+        // if last character is percent sign
+        if (expression.endsWith('%')) {
+          expression = expression.slice(0,-1);
+          displayExpr = displayExpr.slice(0,-1);
+        } else {
+          // remove last char
+          expression = expression.slice(0,-1);
+          displayExpr = displayExpr.slice(0,-1);
+        }
+        updateDisplay();
+      }
+
+      function evaluateExpression(){
+        if (!expression) return;
+        try {
+          // convert display operators to JS, and % to /100
+          let jsExpr = expression.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+          // handle percent occurrences: replace occurrences like "50%" with "(50/100)"
+          jsExpr = jsExpr.replace(/(\d+(\.\d+)?)%/g, '($1/100)');
+          // protect against invalid trailing operator
+          jsExpr = jsExpr.replace(/[\+\-\*\/]+$/,'');
+          const result = eval(jsExpr);
+          if (!isFinite(result)) throw new Error('Math error');
+          resEl.textContent = formatNumber(result);
+          expression = String(result); // let user chain calculations
+          displayExpr = expression;
+          lastWasEquals = true;
+        } catch (e){
+          resEl.textContent = 'Error';
+          lastWasEquals = true;
+        }
+      }
+
+      // attach button handlers
+      keys.forEach(k => {
+        const v = k.dataset.value;
+        const action = k.dataset.action;
+        k.addEventListener('click', ()=> {
+          if (action === 'clear') { clearAll(); return; }
+          if (action === 'back') { backspace(); return; }
+          if (action === 'equals') { evaluateExpression(); return; }
+
+          if (v === '+' || v === '-' || v === '*' || v === '/') {
+            pushOperator(v); return;
+          }
+          // digits, decimal, percent
+          pushValue(v);
+        });
+      });
+
+      // keyboard support
+      window.addEventListener('keydown', (e) => {
+        // allow numbers, operators, Enter, Backspace, Escape, %
+        if ((e.key >= '0' && e.key <= '9') || e.key === '.') {
+          e.preventDefault(); pushValue(e.key); return;
+        }
+        if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); evaluateExpression(); return; }
+        if (e.key === 'Backspace') { e.preventDefault(); backspace(); return; }
+        if (e.key === 'Escape') { e.preventDefault(); clearAll(); return; }
+        if (['+','-','*','/'].includes(e.key)) { e.preventDefault(); pushOperator(e.key); return; }
+        if (e.key === '%') { e.preventDefault(); pushValue('%'); return; }
+      });
+
+      // initial display
+      updateDisplay();
+    })();
+  </script>
+</body>
+</html>
+
+
